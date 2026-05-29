@@ -2,13 +2,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 
 import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class BookingSchedulerTest {
@@ -23,11 +24,10 @@ class BookingSchedulerTest {
 
     @Test
     public void 예약은_정시에만_가능하다_정시가_아닌경우_예약불가() {
-        BookingScheduler bookingScheduler = new BookingScheduler(10);
         Customer customer = new Customer("Kim", "010-1111-2222");
         Schedule schedule = new Schedule(LocalDateTime.of(2026,5,29,18,30), 2, customer);
 
-        assertThatThrownBy(() -> bookingScheduler.addSchedule(schedule))
+        assertThatThrownBy(() -> scheduler.addSchedule(schedule))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("Booking should be on the hour.");
 
@@ -35,13 +35,12 @@ class BookingSchedulerTest {
 
     @Test
     public void 예약은_정시에만_가능하다_정시인_경우_예약가능() {
-        BookingScheduler bookingScheduler = new BookingScheduler(10);
         Customer customer = new Customer("Kim", "010-1111-2222");
         Schedule schedule = new Schedule(LocalDateTime.of(2026,5,29,19,00), 2, customer);
 
-        bookingScheduler.addSchedule(schedule);
+        scheduler.addSchedule(schedule);
 
-        assertThat(bookingScheduler.hasSchedule(schedule)).isTrue();
+        assertThat(scheduler.hasSchedule(schedule)).isTrue();
     }
 
     @Test
@@ -108,18 +107,59 @@ class BookingSchedulerTest {
 
     @Test
     public void 이메일이_없는_경우에는_이메일_미발송() {
+        scheduler = new BookingScheduler(10);
+        scheduler.setMailSender(mailSender);
 
+        Customer customer = new Customer("Kim", "010-1111-2222");
+        Schedule schedule = new Schedule(LocalDateTime.of(2026,5,29,19,00), 2, customer);
+
+        scheduler.addSchedule(schedule);
+
+        verify(mailSender, never()).sendMail(any());
     }
 
     @Test
     public void 이메일이_있는_경우에는_이메일_발송() {
+        scheduler = new BookingScheduler(10);
+        scheduler.setMailSender(mailSender);
+
+        Customer customer = new Customer("Kim", "010-1111-2222", "kim@test.com");
+        Schedule schedule = new Schedule(LocalDateTime.of(2026,5,29,19,00), 2, customer);
+
+        scheduler.addSchedule(schedule);
+
+        verify(mailSender).sendMail(schedule);
     }
+
+    BookingScheduler bookingScheduler = spy(new BookingScheduler(10));;
 
     @Test
     public void 현재날짜가_일요일인_경우_예약불가_예외처리() {
+
+        LocalDateTime sunday =
+                LocalDateTime.of(2026, 5, 31, 12, 0);
+        when(bookingScheduler.getNow()).thenReturn(sunday);
+
+        try {
+            Customer customer = new Customer("Kim", "010-1111-2222", "kim@test.com");
+            Schedule newSchedule = new Schedule(bookingScheduler.getNow(), 2, customer);
+
+        }
+        catch (RuntimeException e) {
+            assertThat(e.getMessage()).isEqualTo("Booking system is not available on sunday");
+        }
     }
 
     @Test
     public void 현재날짜가_일요일이_아닌경우_예약가능() {
+        LocalDateTime friday =
+                LocalDateTime.of(2026, 5, 29, 12, 0);
+        when(bookingScheduler.getNow()).thenReturn(friday);
+
+        Customer customer = new Customer("Kim", "010-1111-2222", "kim@test.com");
+        Schedule newSchedule = new Schedule(bookingScheduler.getNow(), 2, customer);
+
+        bookingScheduler.addSchedule(newSchedule);
+        assertThat(bookingScheduler.hasSchedule(newSchedule)).isTrue();
     }
 }
